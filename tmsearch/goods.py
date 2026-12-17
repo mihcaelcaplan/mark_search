@@ -22,6 +22,8 @@ STOP = {
     "relating", "related", "namely", "including", "use", "used", "particular", "particularly",
     "such", "also", "any", "via", "electric", "electrical", "electronic", "apparatus",
     "instruments", "devices", "device", "equipment",
+    # generic service wording: "Providing ...", "... services", "not downloadable", "online"
+    "services", "service", "providing", "provision", "downloadable", "online", "on-line",
 }
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -69,10 +71,13 @@ def term_score(user_term: str, mark_term: str) -> float:
 def match(describe: str, goods: dict[int, str], top: int = 5) -> dict:
     """Rank a mark's goods terms against the user's description.
 
-    ``describe``: the user's products, separated by ';', ',' or newlines.
+    ``describe``: the user's products, separated by ';' or newlines. Only if neither occurs is
+    ',' used as the separator: Nice terms contain commas ("Providing recipes, not
+    downloadable"), and splitting those yields junk fragments ("not downloadable").
     Returns {"score": best 0-100, "terms": [{"class", "term", "score", "user_term"}, ...]}.
     """
-    user_terms = [t for t in (" ".join(x.split()) for x in re.split(r"[;,\n]", describe or "")) if t]
+    sep = r"[;\n]" if re.search(r"[;\n]", describe or "") else r","
+    user_terms = [t for t in (" ".join(x.split()) for x in re.split(sep, describe or "")) if t]
     found = []
     for cl, text in goods.items():
         for term in split_terms(text):

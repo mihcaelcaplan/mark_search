@@ -4,7 +4,34 @@ Colleagues use this repo in Claude cloud sessions to check whether candidate bra
 sound or look like existing EU trade marks. The environment's setup script has already
 installed everything and loaded the data. See README.md for the design.
 
-## At the start of every session
+## Company profile (the default for every check)
+
+The shared cloud environment may define our company's own mark as environment variables
+(set in the environment's settings, not in this public repo):
+
+* `COMPANY_MARK`: our word mark;
+* `COMPANY_CLASSES`: our Nice classes, comma-separated, e.g. `9,35,42`;
+* `COMPANY_GOODS`: our goods and services, `;`-separated.
+
+Check with `echo "$COMPANY_MARK | $COMPANY_CLASSES"` at session start.
+
+* **If they are set:** unless the user says otherwise, check every candidate name against
+  that scope:
+  ```bash
+  .venv/bin/tmsearch search "NAME" --classes "$COMPANY_CLASSES" --top 20 --goods \
+    --describe "$COMPANY_GOODS"
+  ```
+  Then follow "Comparing goods and services" below, grading each close hit against *these*
+  goods. Hits covering the same core goods as ours (the first terms of `COMPANY_GOODS`) are
+  the most serious. When the user asks to check `$COMPANY_MARK` itself, that's a
+  clearance check of our own mark: report earlier marks that could block its registration
+  or use.
+* **If they are not set:** ask the user for the classes and concrete products before judging
+  goods similarity.
+* If the user names other products or classes for a check, use theirs for that check.
+* Don't write the profile into files in this repo. It is public.
+
+
 
 Do this before the first search and keep the user informed. A colleague may not know there
 is a database behind this.
@@ -16,7 +43,9 @@ is a database behind this.
      "SELECT count(*) FROM marks WHERE source = 'EUIPO'" 2>/dev/null || echo 0
    ```
 2. **Count around 1.55 million:** tell the user it's ready, e.g. "Ready: 1.55 M EU trade
-   marks (EUIPO snapshot, January 2020)", then go on with their request.
+   marks (EUIPO snapshot, January 2020)". If `COMPANY_MARK` is set, add "Checks default to
+   <COMPANY_MARK>'s scope: classes <COMPANY_CLASSES> and its goods list". Then go on with
+   their request.
 3. **Count 0, or the query errors** (setup was skipped or failed): tell the user *before*
    starting that first-time setup takes **about 10 minutes** (download ~1 min, load ~7 min,
    indexes ~2 min), and that you'll tell them when it's done. Run

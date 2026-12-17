@@ -32,3 +32,9 @@ def test_match_ranks_terms_and_reports_user_item():
 
 def test_no_overlap_is_zero():
     assert match("cosmetics, perfume", GOODS) == {"score": 0.0, "terms": []}
+
+
+def test_semicolon_lists_are_not_split_on_commas():
+    goods = {41: "Providing on-line electronic publications, not downloadable; Providing of training"}
+    m = match("Organisation of cooking classes; Providing recipes, not downloadable", goods)
+    assert m["score"] < 50          # no junk fragment like "not downloadable" matching at 100
