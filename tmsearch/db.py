@@ -15,6 +15,8 @@ retrieval channel's quota and every result page.
                joins back to text_phon by key equality.
   skel_nbr   - one-deletion neighbourhood of consonant skeletons (len >= 4).
   marks      - applications (source, number, text as filed, status, dates, classes) -> text_id.
+  goods      - the goods/services wording of each application per Nice class (shown on hits
+               and matched against the user's own product description).
 """
 from __future__ import annotations
 
@@ -64,6 +66,11 @@ CREATE TABLE IF NOT EXISTS marks (
     text_id                bigint NOT NULL,
     UNIQUE (source, source_id)
 );
+CREATE TABLE IF NOT EXISTS goods (
+    mark_id     bigint NOT NULL,
+    nice_class  smallint NOT NULL,
+    terms       text NOT NULL
+);
 CREATE TABLE IF NOT EXISTS phon_keys (
     key  text PRIMARY KEY,
     n    integer NOT NULL
@@ -94,6 +101,7 @@ INDEXES = {
     "text_phon_key": "CREATE INDEX IF NOT EXISTS text_phon_key ON text_phon (key)",
     "text_phon_skel": "CREATE INDEX IF NOT EXISTS text_phon_skel ON text_phon (skel)",
     "text_phon_text": "CREATE INDEX IF NOT EXISTS text_phon_text ON text_phon (text_id)",
+    "goods_mark": "CREATE INDEX IF NOT EXISTS goods_mark ON goods (mark_id)",
     "skel_nbr_variant": "CREATE INDEX IF NOT EXISTS skel_nbr_variant ON skel_nbr (variant)",
 }
 
@@ -106,18 +114,25 @@ FROM (SELECT DISTINCT skel FROM text_phon WHERE length(skel) >= 4 {where}) s,
 SKEL_NBR_FILL = _SKEL_NBR.format(where="")
 SKEL_NBR_ADD = _SKEL_NBR.format(where="AND text_id = ANY(%s) AND skel NOT IN (SELECT skel FROM skel_nbr)")
 
-# Recompute texts' filter aggregates from their applications.
-AGGREGATE_SQL = """
-WITH a AS (SELECT text_id, bool_or(is_live) AS l, bool_or(NOT is_live) AS d,
-                  array_agg(DISTINCT source) AS s, count(*) AS n
-           FROM marks {where} GROUP BY text_id),
-     c AS (SELECT text_id, array_agg(DISTINCT cl ORDER BY cl) AS cls
-           FROM marks, unnest(nice_classes) AS cl {where} GROUP BY text_id)
-UPDATE texts t SET has_live = a.l, has_dead = a.d, sources = a.s, n_apps = a.n,
-                   nice_classes = coalesce(c.cls, '{{}}')
-FROM a LEFT JOIN c USING (text_id)
-WHERE t.id = a.text_id
-"""
+# Recompute texts' filter aggregates from their applications. Staged through analysed temp
+# tables: a single UPDATE ... FROM (aggregate CTEs) got a 1e9-row join estimate and ran for
+# many minutes on a reload, instead of ~20 s.
+AGGREGATE_STEPS = [
+    """CREATE TEMP TABLE agg ON COMMIT DROP AS
+       SELECT text_id, bool_or(is_live) AS l, bool_or(NOT is_live) AS d,
+              array_agg(DISTINCT source) AS s, count(*) AS n
+       FROM marks {where} GROUP BY text_id""",
+    """CREATE TEMP TABLE agg_cls ON COMMIT DROP AS
+       SELECT text_id, array_agg(DISTINCT cl ORDER BY cl) AS cls
+       FROM marks, unnest(nice_classes) AS cl {where} GROUP BY text_id""",
+    "CREATE INDEX ON agg_cls (text_id)",
+    "ANALYZE agg",
+    "ANALYZE agg_cls",
+    """UPDATE texts t SET has_live = a.l, has_dead = a.d, sources = a.s, n_apps = a.n,
+                         nice_classes = coalesce(c.cls, '{{}}')
+       FROM agg a LEFT JOIN agg_cls c USING (text_id)
+       WHERE t.id = a.text_id""",
+]
 
 
 def connect(dsn: str | None = None, **kw) -> psycopg.Connection:
@@ -148,10 +163,11 @@ def refresh_aggregates(conn: psycopg.Connection, text_ids: list[int] | None = No
     longer have any application (e.g. after a source was replaced)."""
     t = time.time()
     with conn.cursor() as cur:
-        if text_ids is None:
-            cur.execute(AGGREGATE_SQL.format(where=""))
-        else:
-            cur.execute(AGGREGATE_SQL.format(where="WHERE text_id = ANY(%(ids)s)"), {"ids": text_ids})
+        cur.execute("SET LOCAL jit = off")
+        where = "" if text_ids is None else "WHERE text_id = ANY(%(ids)s)"
+        for step in AGGREGATE_STEPS:
+            sql = step.format(where=where)
+            cur.execute(sql, {"ids": text_ids} if "%(ids)s" in sql else None)
         cur.execute("CREATE TEMP TABLE orphan ON COMMIT DROP AS SELECT id FROM texts t "
                     "WHERE NOT EXISTS (SELECT 1 FROM marks m WHERE m.text_id = t.id)")
         cur.execute("DELETE FROM text_phon WHERE text_id IN (SELECT id FROM orphan)")
@@ -176,7 +192,7 @@ def create_indexes(conn: psycopg.Connection, log=print) -> None:
             cur.execute(ddl)
             conn.commit()
             log(f"  index {name}: {time.time() - t:.1f}s")
-        for table in ("texts", "text_phon", "marks", "phon_keys", "skel_nbr"):
+        for table in ("texts", "text_phon", "marks", "goods", "phon_keys", "skel_nbr"):
             cur.execute(f"ANALYZE {table}")
     conn.commit()
 

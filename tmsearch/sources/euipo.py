@@ -8,7 +8,8 @@ Files (snapshot of the register up to 2020-01-21, published 2020-03-25):
   (1.29 M applications; ~175 k of them have no verbal element).
 * ``TM_GANDS.zip.gz`` - a gzipped zip of 57 CSVs, one row per (application, Nice class):
   ``appli_code, tm_verbal_element, Nice_class, product_desc, serie`` (``serie`` = file
-  number). 1.62 M applications with a verbal element, registered or not.
+  number; ``product_desc`` = the goods/services wording for that class, stored as
+  ``MarkRecord.goods``). 1.62 M applications with a verbal element, registered or not.
 
 What the open data does NOT contain, and how we cope:
 
@@ -163,10 +164,10 @@ class EuipoSource(Source):
                     reg[k] = (_date(row[2]), _date(row[4]), _date(row[5]))
         return reg
 
-    def read_verbal(self) -> dict[str, tuple[str, set[int]]]:
-        """appli key -> (verbal element, Nice classes) from TM_GANDS."""
+    def read_verbal(self) -> dict[str, tuple[str, dict[int, str]]]:
+        """appli key -> (verbal element, {Nice class: goods/services wording}) from TM_GANDS."""
         csv.field_size_limit(1 << 30)
-        out: dict[str, tuple[str, set[int]]] = {}
+        out: dict[str, tuple[str, dict[int, str]]] = {}
         z = self._gands_zip()
         for name in sorted(n for n in z.namelist() if n.startswith("tm_gands_")):
             with z.open(name) as fh:
@@ -181,10 +182,11 @@ class EuipoSource(Source):
                     k = _key(row[0])
                     ent = out.get(k)
                     if ent is None:
-                        ent = out[k] = (text, set())
+                        ent = out[k] = (text, {})
                     c = row[2].strip()
                     if c.isdigit() and 1 <= int(c) <= 45:
-                        ent[1].add(int(c))
+                        desc = row[3].strip() if len(row) > 3 else ""
+                        ent[1][int(c)] = desc if desc != "NA" else ""
         return out
 
     def iter_records(self, limit: int | None = None) -> Iterator[MarkRecord]:
@@ -196,7 +198,8 @@ class EuipoSource(Source):
             keys = sorted(keys, key=sample_key)[:limit]
         keys.sort(key=lambda k: (len(k), k))
         for k in keys:
-            text, classes = verbal[k]
+            text, goods = verbal[k]
+            classes = set(goods)
             r = reg.get(k)
             if r:
                 filing, grant, expiry = r
@@ -218,4 +221,5 @@ class EuipoSource(Source):
                 nice_classes=sorted(classes), status=status, is_live=live, mark_type=None,
                 filing_date=filing, filing_date_estimated=estimated,
                 registration_date=grant, expiry_date=expiry, status_detail=detail,
+                goods={c: d for c, d in goods.items() if d},
             )

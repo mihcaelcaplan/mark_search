@@ -86,3 +86,12 @@ def test_filters_exact_on_every_listed_application(searcher):
     for h in r.hits:
         for a in h["applications"]:
             assert 25 in a["nice_classes"] and a["is_live"]
+
+
+def test_goods_attached_and_matched(searcher):
+    from tmsearch.search import Filters
+
+    r = searcher.search("KLEENEX", Filters(classes=[3, 16]), top=5, describe="paper tissues; handkerchiefs")
+    h = r.hits[0]
+    assert h["goods"] and set(h["goods"]) <= {3, 16}          # only the searched classes
+    assert h["goods_match"]["score"] > 0 and h["goods_match"]["terms"]

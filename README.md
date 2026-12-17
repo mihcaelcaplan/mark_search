@@ -46,12 +46,20 @@ export TMSEARCH_DSN=postgresql://tmsearch:tmsearch@localhost:5432/tmsearch   # t
 Postgres settings used for the numbers below (4 cores, 15 GB RAM): `shared_buffers=3GB`,
 `work_mem=64MB`, `maintenance_work_mem=2GB`, `effective_cache_size=10GB`.
 
+### Claude cloud environment
+
+`scripts/cloud_setup.sh` is the environment setup script. It runs from the folder holding the
+checkout: it installs espeak-ng and Postgres, builds `.venv`, downloads the data and runs
+the full load (~12 min on 4 cores). The environment needs network access to
+`data.europa.eu` and the package registries. Sessions then run `bash scripts/start_db.sh`
+first (see `CLAUDE.md`).
+
 ## Load the data
 
 ```bash
 tmsearch download euipo                 # ~600 MB from data.europa.eu into data/raw/euipo/
 tmsearch load euipo --sample 100000     # prove the pipeline: ~1 min
-tmsearch load euipo                     # full load: ~7 min (4 cores), ~6.6 GB in Postgres
+tmsearch load euipo                     # full load: ~8 min (4 cores), ~8.7 GB in Postgres (1.8 GB of it goods text)
 ```
 
 A load replaces that source's rows: it drops the secondary indexes, streams COPYs, then
@@ -67,6 +75,30 @@ tmsearch serve --port 8000              # http://localhost:8000/  (HTML page)
 curl 'localhost:8000/search?q=KLEENEX&classes=3,16&status=live&top=25'
 ```
 
+**Goods and services.** Every hit carries its goods/services wording for the searched classes
+(`goods`). Add your own products to see which of a hit's terms overlap:
+
+```
+$ tmsearch search "OMBRIA" --classes 9 --top 6 --goods \
+    --describe "wireless headphones; portable speakers; mobile app for audio control"
+  1  88.9 ... UMBRiO   1 017485251  registered 9,35,41,42   goods 0, dmetaphone
+            [9] Computer software; Platforms for computer software; Digital platforms; ...
+  3  84.0 ... AMPRIO   1 016916471  registered 9,12,35,42   goods 47, dmetaphone
+            ~ [9] Electric and electronic controllers for drives and gear shifts for land vehicles ...
+```
+
+The example shows both limits of keyword overlap. UMBRiO's "Computer software" is relevant
+to a "mobile app" but shares no word with it (0). AMPRIO's vehicle gear-shift
+controllers share "control" (47) but are dissimilar goods. That is why a reviewer reads the
+goods text.
+
+`goods_match` is keyword overlap (plural-insensitive, generic Nice filler such as "apparatus"
+or "parts and fittings" ignored, compounds such as speaker/loudspeaker matched). It is a
+pointer for a reviewer, not legal goods similarity: "t-shirts" vs "clothing" scores 0.
+`CLAUDE.md` tells a Claude session how to grade goods identical / similar / dissimilar and
+combine that with mark similarity. The API takes `describe=` too, and the HTML page has a
+"Your products" field.
+
 Filters: `classes` (any overlap, `3,16` or `9-11`); `status` = `all` (default) | `live` |
 `dead` | `registered` | `pending` | `expired` | `ended`. By default, results are **grouped by
 mark text**: identical marks (KLEENEX ×4, PHOENIX ×40) form one hit that lists its
@@ -76,7 +108,7 @@ applications, and the representative is the first live application, then the ear
 
 ```bash
 tmsearch eval --out eval/RESULTS.md     # recall@25 + latency, ~3 min
-pytest                                   # 50 tests; DB tests skip if no data is loaded
+pytest                                   # 57 tests; DB tests skip if no data is loaded
 ```
 
 ---
@@ -254,7 +286,7 @@ API) or an EUIPO bulk re-use feed. Both need registration and approval. Only
 
 ## Known limitations and next steps
 
-1. **`skel_nbr` is 3.7 GB of the 6.6 GB index** (27 M rows) for one channel. Restrict it to
+1. **`skel_nbr` is 3.7 GB of the 8.7 GB database** (27 M rows) for one channel. Restrict it to
    live texts, or keep only variants of length ≥ 4, or replace it with a trigram index on
    skeletons.
 2. **Taking the best of six languages inflates scores.** Every candidate gets six chances.
@@ -284,6 +316,7 @@ tmsearch/
   phonetics.py     espeak → PanPhon segments, coarse key, skeleton
   distance.py      feature-weighted, onset-weighted phoneme edit distance
   scoring.py       components + combined score
+  goods.py         goods/services term splitting + keyword-overlap matcher
   prepare.py       shared load/query preparation
   db.py            schema, indexes, aggregates
   load.py          bulk loader

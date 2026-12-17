@@ -43,6 +43,7 @@ def test_records_status_and_classes(tmp_path):
     assert old.status == "ended" and not old.is_live
     assert new.status == "pending" and new.is_live
     assert all(r.mark_type is None for r in recs.values())
+    assert k.goods == {3: "Tissues.", 16: "Paper."}           # goods wording per class
 
 
 def test_sample_is_deterministic(tmp_path):

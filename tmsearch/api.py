@@ -55,8 +55,11 @@ def search(q: str = Query(..., min_length=1, max_length=200, description="mark t
            classes: str | None = Query(None, description="Nice classes, e.g. 3,16 (any overlap)"),
            status: str = Query("all", pattern="^(all|live|dead|registered|pending|expired|ended)$"),
            top: int = Query(25, ge=1, le=200),
-           group: bool = Query(True, description="one hit per mark text (with its applications)")):
-    r = _searcher().search(q, Filters(classes=_parse_classes(classes), status=status), top=top, group=group)
+           group: bool = Query(True, description="one hit per mark text (with its applications)"),
+           describe: str | None = Query(None, max_length=2000,
+                                        description="your own goods/services, ';'-separated: ranks each hit's goods terms")):
+    r = _searcher().search(q, Filters(classes=_parse_classes(classes), status=status), top=top, group=group,
+                           describe=describe)
     return r.__dict__
 
 

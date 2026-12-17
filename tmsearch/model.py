@@ -19,3 +19,4 @@ class MarkRecord:
     registration_date: dt.date | None = None
     expiry_date: dt.date | None = None
     status_detail: str | None = None    # free text explaining how status was derived
+    goods: dict[int, str] = field(default_factory=dict)  # Nice class -> goods/services wording

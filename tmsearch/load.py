@@ -21,6 +21,7 @@ MARK_COLS = ("id", "source", "source_id", "mark_text", "mark_type", "status", "i
              "status_detail", "nice_classes", "text_id")
 TEXT_COLS = ("id", "norm_text", "compact", "tokens")
 PHON_COLS = ("text_id", "langs", "segs", "key", "skel")
+GOODS_COLS = ("mark_id", "nice_class", "terms")
 
 
 def _chunks(it: Iterable, n: int) -> Iterator[list]:
@@ -59,6 +60,8 @@ def load_records(records: Iterable[MarkRecord], source_name: str, *, replace: bo
             run_id = cur.fetchone()[0]
             if replace:
                 log(f"removing existing {source_name} applications")
+                cur.execute("DELETE FROM goods WHERE mark_id IN (SELECT id FROM marks WHERE source = %s)",
+                            (source_name,))
                 cur.execute("DELETE FROM marks WHERE source = %s", (source_name,))
             cur.execute("SELECT coalesce(max(id), 0) FROM marks")
             next_mark = cur.fetchone()[0] + 1
@@ -73,11 +76,12 @@ def load_records(records: Iterable[MarkRecord], source_name: str, *, replace: bo
         new_texts: list[int] = []
         touched: set[int] = set()
         ctx = mp.get_context("fork")
-        with db.connect(dsn) as c2, db.connect(dsn) as c3, ctx.Pool(workers) as pool, \
-                conn.cursor() as cur, c2.cursor() as cur2, c3.cursor() as cur3:
+        with db.connect(dsn) as c2, db.connect(dsn) as c3, db.connect(dsn) as c4, ctx.Pool(workers) as pool, \
+                conn.cursor() as cur, c2.cursor() as cur2, c3.cursor() as cur3, c4.cursor() as cur4:
             with cur.copy(f"COPY marks ({', '.join(MARK_COLS)}) FROM STDIN") as cm, \
                     cur2.copy(f"COPY texts ({', '.join(TEXT_COLS)}) FROM STDIN") as ct, \
-                    cur3.copy(f"COPY text_phon ({', '.join(PHON_COLS)}) FROM STDIN") as cp:
+                    cur3.copy(f"COPY text_phon ({', '.join(PHON_COLS)}) FROM STDIN") as cp, \
+                    cur4.copy(f"COPY goods ({', '.join(GOODS_COLS)}) FROM STDIN") as cg:
                 done_texts = 0
                 for batch in pool.imap(_work, _chunks(list(by_text), CHUNK)):
                     for raw, norm_text, compact, tokens, phon in batch:
@@ -100,6 +104,8 @@ def load_records(records: Iterable[MarkRecord], source_name: str, *, replace: bo
                                           r.status, r.is_live, r.filing_date, r.filing_date_estimated,
                                           r.registration_date, r.expiry_date, r.status_detail,
                                           r.nice_classes, tid))
+                            for cl, terms in r.goods.items():
+                                cg.write_row((next_mark, cl, terms))
                             next_mark += 1
                             n += 1
                     done_texts += len(batch)
@@ -108,6 +114,7 @@ def load_records(records: Iterable[MarkRecord], source_name: str, *, replace: bo
             cur.execute("UPDATE load_runs SET finished_at = now(), n_marks = %s WHERE id = %s", (n, run_id))
             c2.commit()
             c3.commit()
+            c4.commit()
         conn.commit()
         log(f"loaded {n:,} applications, {len(new_texts):,} new texts, {n_phon:,} pronunciations; "
             f"{n_skipped:,} skipped (no letters or digits) in {time.time() - t0:.0f}s")

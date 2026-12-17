@@ -24,6 +24,7 @@ from rapidfuzz.distance import Levenshtein
 from . import db
 from .config import LIMITS, LIVE_STATUSES, RetrievalLimits
 from .prepare import Prepared, prepare
+from .goods import match as goods_match
 from .scoring import Rep, embedded, score
 
 STOPWORDS = {"the", "and", "for", "you", "of", "de", "la", "le", "les", "der", "die", "das",
@@ -202,7 +203,7 @@ FROM texts t JOIN text_phon p ON p.text_id = t.id
 WHERE t.id = ANY(%s)
 GROUP BY t.id
 """
-APP_COLS = ("text_id", "source", "source_id", "mark_text", "mark_type", "status", "is_live",
+APP_COLS = ("text_id", "id", "source", "source_id", "mark_text", "mark_type", "status", "is_live",
             "nice_classes", "filing_date", "filing_date_estimated", "registration_date", "expiry_date")
 
 
@@ -276,10 +277,14 @@ class Searcher:
 
     # -- search ---------------------------------------------------------------------------
     def search(self, query: str, filters: Filters | None = None, top: int = 25,
-               langs: list[str] | None = None, group: bool = True) -> SearchResult:
+               langs: list[str] | None = None, group: bool = True,
+               describe: str | None = None, goods_chars: int = 2000) -> SearchResult:
         """``langs`` restricts which language pronunciations are used (default: all).
         ``group=True``: one hit per distinct mark text, with its applications attached;
-        ``group=False``: one hit per application."""
+        ``group=False``: one hit per application.
+        Every hit carries ``goods`` ({class: wording}, limited to the searched classes and to
+        ``goods_chars`` per class). With ``describe`` (the user's own products), each hit also
+        gets ``goods_match``: its goods terms ranked by keyword overlap with that description."""
         f = filters or Filters()
         t0 = time.perf_counter()
         with self._prep_lock:
@@ -334,6 +339,7 @@ class Searcher:
 
         # 4. expand to applications with the exact filters
         hits = self._expand(scored, f, top, group)
+        self._attach_goods(hits, f, describe, goods_chars)
         t5 = time.perf_counter()
 
         ch_count: dict[str, int] = {}
@@ -353,6 +359,26 @@ class Searcher:
             channel_ms={k: round(v, 1) for k, v in chan_ms.items()},
         )
 
+    def _attach_goods(self, hits: list[dict], f: Filters, describe: str | None, goods_chars: int) -> None:
+        """Goods/services wording of each hit's (representative) application."""
+        if not hits:
+            return
+        sql = "SELECT mark_id, nice_class, terms FROM goods WHERE mark_id = ANY(%s)"
+        params: list = [[h["mark_id"] for h in hits]]
+        if f.classes:
+            sql += " AND nice_class = ANY(%s)"
+            params.append(list(f.classes))
+        by_mark: dict[int, dict[int, str]] = {}
+        with self.connection() as c:
+            for mid, cl, terms in c.execute(sql + " ORDER BY nice_class", params).fetchall():
+                by_mark.setdefault(mid, {})[cl] = terms
+        for h in hits:
+            full = by_mark.get(h["mark_id"], {})
+            h["goods"] = {cl: (t if len(t) <= goods_chars else t[:goods_chars] + " …") for cl, t in full.items()}
+            h["goods_truncated"] = any(len(t) > goods_chars for t in full.values())
+            if describe:
+                h["goods_match"] = goods_match(describe, full)
+
     def _expand(self, scored: list[dict], f: Filters, top: int, group: bool) -> list[dict]:
         hits: list[dict] = []
         batch = max(2 * top, 50)
@@ -367,6 +393,7 @@ class Searcher:
                 apps: dict[int, list[dict]] = {}
                 for row in c.execute(sql, [[h["text_id"] for h in chunk]] + params).fetchall():
                     a = dict(zip(APP_COLS, row))
+                    a["mark_id"] = a.pop("id")
                     a["nice_classes"] = list(a["nice_classes"])
                     for k in ("filing_date", "registration_date", "expiry_date"):
                         a[k] = _iso(a[k])

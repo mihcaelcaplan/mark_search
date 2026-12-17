@@ -56,7 +56,7 @@ def cmd_search(a):
     s = Searcher()
     r = s.search(a.query, Filters(classes=_classes(a.classes), status=a.status,
                                   sources=[x.upper() for x in a.source] if a.source else None), top=a.top,
-                 group=not a.no_group)
+                 group=not a.no_group, describe=a.describe)
     if a.json:
         print(json.dumps(r.__dict__, ensure_ascii=False, indent=2, default=str))
         return
@@ -75,9 +75,19 @@ def cmd_search(a):
             why.append(h["embed_kind"])
         if h["metaphone_match"]:
             why.append("dmetaphone")
+        gm = h.get("goods_match")
+        if gm is not None:
+            why.insert(0, f"goods {gm['score']:.0f}")
         print(f"{i:>3} {h['score']:5.1f}  {h['phonetic']:5.1f} {h['phon_lang']:4} {h['onset']:5.1f} {h['spelling']:5.1f} "
               f"{h['embedded']:5.1f}  {h['mark_text'][:30]:30} {h['n_applications']:>4} {h['source_id']:10} "
               f"{h['status']:10} {_fmt_classes(h.get('all_classes', h['nice_classes'])):14} {', '.join(why)}")
+        if a.goods:
+            if gm and gm["terms"]:
+                for t in gm["terms"][:3]:
+                    print(f"{'':12}~ [{t['class']}] {t['term'][:90]}  ({t['score']:.0f}, vs '{t['user_term']}')")
+            else:
+                for cl, txt in h.get("goods", {}).items():
+                    print(f"{'':12}[{cl}] {txt[:110]}{'…' if len(txt) > 110 else ''}")
 
 
 def cmd_eval(a):
@@ -114,6 +124,9 @@ def main(argv=None):
     s.add_argument("--top", type=int, default=25)
     s.add_argument("--json", action="store_true")
     s.add_argument("--no-group", action="store_true", help="one row per application instead of per mark text")
+    s.add_argument("--describe", help="your own goods, e.g. 'wireless headphones; audio amplifiers': "
+                                      "ranks each hit's goods terms by overlap")
+    s.add_argument("--goods", action="store_true", help="print goods wording / best-matching goods terms under each hit")
     s.set_defaults(fn=cmd_search)
 
     e = sub.add_parser("eval", help="recall@k and latency on the sound-alike test set")
