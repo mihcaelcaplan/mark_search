@@ -1,0 +1,80 @@
+query,target,category,note
+KLEENEX,CLEANEX,en,spelling variant of the same sound
+ZARA,SARA,en,z/s; voiced vs voiceless onset
+NIKE,NYKE,en,
+XEROX,ZEROX,en,initial x read as z
+COCA COLA,KOKA KOLA,en,
+NESCAFE,NESKAFE,en,
+LYCRA,LIKRA,en,
+QUIK,KWIK,en,
+KRISPY,CRISPY,en,
+SKECHERS,SKETCHERS,en,
+FONEBOOK,PHONEBOOK,en,ph/f
+LUCKY,LUCKIE,en,
+NIGHT OWL,NITE OWL,en,textism nite
+PEPSI,PEPSEE,en,
+GOOGLE,GUGEL,en,
+MEYER,MAIER,de,ei/ai/ey all /aɪ/ in German
+SCHMIDT,SCHMITT,de,final dt/tt
+PHOENIX,FÖNIX,de,ph/f and oe/ö
+QUELLE,KWELLE,de,qu/kw
+FUCHS,FUX,de,chs/x
+VOGEL,FOGEL,de,German v = /f/
+WAGNER,VAGNER,de,German w = /v/
+KAISER,KEISER,de,
+JÄGER,JEGER,de,ä/e
+SCHWARZ,SCHWARTZ,de,
+TEEKANNE,TEKANNE,de,
+LÖWE,LOEWE,de,ö/oe
+HEIDI,HAIDI,de,
+STEIN,SHTEIN,de,German st = /ʃt/
+ZIEGLER,TSIEGLER,de,German z = /ts/
+CHANEL,SHANEL,fr,ch/sh
+LACOSTE,LAKOST,fr,silent final e
+PEUGEOT,PEJO,fr,
+RENAULT,RENO,fr,silent -ault
+CHÂTEAU,CHATO,fr,eau = /o/
+HERMÈS,ERMES,fr,silent h
+BEAUX ARTS,BO ARTS,fr,silent -aux
+GIVENCHY,JIVENCHY,fr,soft g
+AUCHAN,OCHAN,fr,au = /o/
+CARREFOUR,KAREFOUR,fr,
+BOUCHERON,BOUCHRON,fr,elided schwa
+ÉCLAT,EKLA,fr,silent final t
+CERVEZA,SERVESA,es,seseo (θ vs s)
+LLAMA,YAMA,es,yeísmo (ʎ vs ʝ)
+VACA,BACA,es,b/v merger
+GIGANTE,JIGANTE,es,g/j before e/i
+QUESO,KESO,es,
+CIAO,CHAO,it,
+GNOCCHI,NIOKKI,it,
+BRUSCHETTA,BRUSKETTA,it,
+GELATI,JELATI,it,
+HEINEKEN,HAINEKEN,nl,
+IJSBEER,EISBEER,nl,ij/ei
+DIJK,DEIK,nl,
+4YOU,FOR YOU,numeral,4 = for
+B4 SUNSET,BEFORE SUNSET,numeral,b4 = before
+TOYS R US,TOYS ARE US,numeral,r = are
+ONE4ALL,ONE FOR ALL,numeral,
+7UP,SEVEN UP,numeral,
+M&M,M AND M,numeral,& = and
+FOREVER 21,4EVER TWENTY ONE,numeral,
+SANTEX GMBH,SANTECS,legal-suffix,suffix stripped then x/cs
+ALPINA AG,ALPINA,legal-suffix,
+NORDLICHT LTD,NORDLIGHT,legal-suffix,
+МОСКВА,MOSKVA,translit,Cyrillic
+ΑΘΗΝΑ,ATHENA,translit,Greek
+CLICKRIDERS,CLICK RYDERS,compound,glued compound vs spaced
+WEMAKEVR,WE MAKE VR,compound,
+SUNFLOWER,SUN FLOUR,compound,
+KLEENEX,KLEENEX ULTRA SOFT,embedded,earlier mark embedded in later mark
+ZARA,ZARA HOME,embedded,
+ARTHUR,ARTHUR ET FELICIE,embedded,cf. T-346/04 ARTHUR ET FÉLICIE
+MATRATZEN,MATRATZEN MARKT CONCORD,embedded,cf. T-6/01 MATRATZEN
+LLOYD,LOINTS,case-law,cf. C-342/97 Lloyd Schuhfabrik Meyer
+SIR,ZIRH,case-law,cf. C-206/04 P Mülhens (ZIRH)
+PICASSO,PICARO,case-law,cf. C-361/04 P Ruiz-Picasso
+MUNDICOR,MUNDICOLOR,case-law,cf. T-183/02 and T-184/02 MUNDICOR
+MYSTERY,MIXERY,case-law,cf. T-99/01 Mystery Drinks
+HOOLIGAN,OLLY GAN,case-law,cf. T-57/03 OLLY GAN
