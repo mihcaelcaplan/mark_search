@@ -77,7 +77,9 @@ def cmd_search(a):
             why.append("dmetaphone")
         gm = h.get("goods_match")
         if gm is not None:
-            why.insert(0, f"goods {gm['score']:.0f}")
+            n_apps = gm.get("applications_scored", 1)
+            where = f" in {gm['source_id']}" if n_apps > 1 and gm.get("source_id") != h["source_id"] else ""
+            why.insert(0, f"goods {gm['score']:.0f}{where}" + (f" (best of {n_apps} apps)" if n_apps > 1 else ""))
         print(f"{i:>3} {h['score']:5.1f}  {h['phonetic']:5.1f} {h['phon_lang']:4} {h['onset']:5.1f} {h['spelling']:5.1f} "
               f"{h['embedded']:5.1f}  {h['mark_text'][:30]:30} {h['n_applications']:>4} {h['source_id']:10} "
               f"{h['status']:10} {_fmt_classes(h.get('all_classes', h['nice_classes'])):14} {', '.join(why)}")

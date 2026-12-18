@@ -360,11 +360,20 @@ class Searcher:
         )
 
     def _attach_goods(self, hits: list[dict], f: Filters, describe: str | None, goods_chars: int) -> None:
-        """Goods/services wording of each hit's (representative) application."""
+        """Attach goods/services wording to each hit.
+
+        Without ``describe``: the goods of the hit's representative application.
+        With ``describe``: every listed application of the hit (a grouped mark can have dozens,
+        each with its own goods) is scored, and the hit carries the goods of the
+        best-matching one. ``goods_source_id`` says which; ``goods_match.applications`` lists
+        each application's best score. The representative application (live first, then
+        earliest filed) is often not the one whose goods conflict."""
         if not hits:
             return
+        app_ids = {a["mark_id"] for h in hits for a in h.get("applications", [h])} if describe \
+            else {h["mark_id"] for h in hits}
         sql = "SELECT mark_id, nice_class, terms FROM goods WHERE mark_id = ANY(%s)"
-        params: list = [[h["mark_id"] for h in hits]]
+        params: list = [list(app_ids)]
         if f.classes:
             sql += " AND nice_class = ANY(%s)"
             params.append(list(f.classes))
@@ -372,12 +381,30 @@ class Searcher:
         with self.connection() as c:
             for mid, cl, terms in c.execute(sql + " ORDER BY nice_class", params).fetchall():
                 by_mark.setdefault(mid, {})[cl] = terms
+
+        def clip(full: dict[int, str]) -> dict[int, str]:
+            return {cl: (t if len(t) <= goods_chars else t[:goods_chars] + " …") for cl, t in full.items()}
+
         for h in hits:
-            full = by_mark.get(h["mark_id"], {})
-            h["goods"] = {cl: (t if len(t) <= goods_chars else t[:goods_chars] + " …") for cl, t in full.items()}
-            h["goods_truncated"] = any(len(t) > goods_chars for t in full.values())
+            chosen = h["mark_id"]
             if describe:
-                h["goods_match"] = goods_match(describe, full)
+                per_app = []
+                best = None
+                for a in h.get("applications", [h]):
+                    m = goods_match(describe, by_mark.get(a["mark_id"], {}))
+                    per_app.append({"source_id": a["source_id"], "status": a["status"], "score": m["score"]})
+                    if best is None or m["score"] > best[1]["score"]:   # ties keep the representative
+                        best = (a, m)
+                chosen = best[0]["mark_id"]
+                per_app.sort(key=lambda x: -x["score"])
+                h["goods_match"] = {**best[1], "source_id": best[0]["source_id"],
+                                    "applications_scored": len(per_app),
+                                    "applications": [x for x in per_app if x["score"] > 0][:10]}
+            full = by_mark.get(chosen, {})
+            h["goods"] = clip(full)
+            h["goods_truncated"] = any(len(t) > goods_chars for t in full.values())
+            h["goods_source_id"] = next((a["source_id"] for a in h.get("applications", [h])
+                                         if a["mark_id"] == chosen), h["source_id"])
 
     def _expand(self, scored: list[dict], f: Filters, top: int, group: bool) -> list[dict]:
         hits: list[dict] = []

@@ -90,7 +90,10 @@ classes).
        --describe "wireless headphones; portable speakers; mobile app for audio control"
    ```
    Each hit gets `goods_match`: its goods terms ranked by keyword overlap with the
-   description (0-100, with the term and which of the user's items it matched).
+   description (0-100, with the term and which of the user's items it matched). Terms
+   whose main product word differs and share only a modifier are capped at 50 ("wireless
+   services" vs "wireless loudspeakers"). A broad term with the same product word scores at
+   least 85 ("computer software" covers "downloadable software for ...").
 3. **Treat `goods_match` as a pointer, not a verdict.** It only sees shared words: "t-shirts" vs
    "clothing" scores 0, and "software" can match unrelated software. For every hit with a mark
    score of about 80 or more, read its `goods` text yourself (use `--json` for the full
@@ -107,8 +110,12 @@ classes).
    conflict needs, and vice versa. A near-identical sound with identical goods is high risk.
    The same sound with dissimilar goods is usually low risk, unless the earlier mark is famous
    (well-known brands are protected beyond their goods).
-5. Goods text is shown for the hit's representative application. When `n_applications > 1`,
-   other applications of the same mark may cover other goods (see `applications`).
+5. A mark text often has several applications (`n_applications`), each with its own goods.
+   With `--describe`, *every* application is scored. The hit shows the goods of the
+   best-matching one (`goods_source_id`; the CLI prints "goods 100 in 006468797 (best of 13
+   apps)"), and `goods_match.applications` lists each application's score. Cite that
+   application number in your answer, not the hit's first application. Without
+   `--describe`, the goods shown are the first application's only.
 
 ## Reporting results to the user
 

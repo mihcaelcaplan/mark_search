@@ -46,6 +46,74 @@ def _stem(w: str) -> str:
     return w
 
 
+# where a term's head phrase ends: "Downloadable software | for controlling ...",
+# "Design and development | of loudspeakers", "Retail services | , including ..."
+_HEAD_CUT = re.compile(r"\b(?:for|of|in|with|namely|relating|being|used|to|from|on|as|including|"
+                       r"especially|particularly|except|excluding)\b|[,(:\[]")
+
+
+_CLAUSE_CUT = re.compile(r"\b(?:for|of|in|with|namely|relating|being|used|to|from|on|as|including|"
+                         r"especially|particularly)\b|[(:\[;]")
+
+
+def _content_list(text: str) -> list[str]:
+    return [_stem(w) for w in _WORD.findall(text) if w not in STOP and len(w) > 2]
+
+
+@lru_cache(maxsize=1 << 16)
+def head_words(text: str) -> frozenset[str]:
+    """The term's main product word(s): the last content word before its first qualifier
+    ("Wireless loudspeakers" -> loudspeaker, "Downloadable software for ..." -> software).
+    If the head is boilerplate ("Apparatus for recording, transmission or reproduction of
+    sound"), the main word of each item of the following clause (recording, transmission,
+    reproduction). Empty if none is found."""
+    t = text.lower()
+    m = _HEAD_CUT.search(t)
+    pre = _content_list(t[: m.start()] if m else t)
+    if pre:
+        return frozenset({pre[-1]})
+    if not m:
+        return frozenset()
+    rest = t[m.end():]
+    m2 = _CLAUSE_CUT.search(rest)
+    clause = rest[: m2.start()] if m2 else rest
+    out = set()
+    for item in re.split(r",|\bor\b|\band\b", clause):
+        words = _content_list(item)
+        if words:
+            out.add(words[-1])
+    return frozenset(out)
+
+
+def head_word(text: str) -> str | None:
+    """Single main word, if the term has exactly one (see head_words)."""
+    h = head_words(text)
+    return next(iter(h)) if len(h) == 1 else None
+
+
+def compound_match(a: str, b: str) -> bool:
+    """Equal, or one word is the tail of a compound of the other with a real word in front
+    (speaker ~ loudspeaker, phone ~ headphone, phone ~ earphone), but not placement ~
+    replacement."""
+    if a == b:
+        return True
+    short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+    return len(short) >= 5 and long_.endswith(short) and len(long_) - len(short) >= 3
+
+
+# activity heads: whether two such terms conflict depends on *what* is sold/repaired/designed,
+# so a shared head alone does not make them match ("retail of teas" vs "retail of speakers")
+ACTIVITY_HEADS = {"retail", "retailing", "wholesale", "wholesaling", "sale", "rental", "repair",
+                  "maintenance", "installation", "design", "development", "organisation",
+                  "organization", "consultancy", "advice", "information", "research", "advertising",
+                  "management", "training", "education", "testing", "engineering", "manufacture",
+                  "replacement", "placement", "provision", "creation", "creating"}
+
+
+def _heads_match(ha: frozenset[str], hb: frozenset[str]) -> bool:
+    return any(compound_match(x, y) for x in ha for y in hb)
+
+
 @lru_cache(maxsize=1 << 16)
 def content_words(text: str) -> frozenset[str]:
     return frozenset(_stem(w) for w in _WORD.findall(text.lower()) if w not in STOP and len(w) > 2)
@@ -53,14 +121,29 @@ def content_words(text: str) -> frozenset[str]:
 
 def term_score(user_term: str, mark_term: str) -> float:
     """0-100: share of the shorter side's content words found in the other side, blended
-    with fuzzy token matching (catches 'earphone' ~ 'earphones', 'loud-speaker')."""
+    with fuzzy token matching (catches 'earphone' ~ 'earphones', 'loud-speaker').
+    Capped at 50 when both terms have a head word and the heads differ: then only
+    modifiers are shared ("wireless services" vs "wireless loudspeakers"). At least 85 when
+    the heads are the same product word."""
+    s = _overlap_score(user_term, mark_term)
+    ha, hb = head_words(user_term), head_words(mark_term)
+    if ha and hb:
+        if not _heads_match(ha, hb):
+            return min(s, 50.0)
+        if not (ha | hb) & ACTIVITY_HEADS:
+            # same product word: a broad term covers the narrower one
+            # ("computer software" covers "downloadable software for controlling speakers")
+            return max(s, 85.0)
+    return s
+
+
+def _overlap_score(user_term: str, mark_term: str) -> float:
     a, b = content_words(user_term), content_words(mark_term)
     if not a or not b:
         return 0.0
     small, big = (a, b) if len(a) <= len(b) else (b, a)
-    # a word matches if equal, or one contains the other (speaker ~ loudspeaker, phone ~ headphone
-    # are both allowed; containment needs >= 5 letters to avoid 'car' ~ 'card')
-    hits = sum(1 for w in small if w in big or any(len(w) >= 5 and (w in v or v in w) and len(v) >= 5 for v in big))
+    # a word matches if equal or the tail of a compound (speaker ~ loudspeaker, see compound_match)
+    hits = sum(1 for w in small if any(compound_match(w, v) for v in big))
     overlap = hits / len(small)
     if overlap == 0:
         fz = fuzz.token_set_ratio(" ".join(sorted(a)), " ".join(sorted(b)))
