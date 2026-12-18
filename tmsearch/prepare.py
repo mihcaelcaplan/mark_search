@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import LANGUAGES
-from .normalize import Normalized, normalize
+from .normalize import Normalized, normalize, respell_for_speech
 from .phonetics import PhoneticForm, forms_for
 from .scoring import Rep
 
@@ -39,7 +39,7 @@ class Prepared:
 def prepare_many(texts: list[str], langs: list[str] | None = None) -> list[Prepared]:
     langs = langs or list(LANGUAGES)
     norms = [normalize(t) for t in texts]
-    forms = forms_for({lg: [n.render(lg) for n in norms] for lg in langs})
+    forms = forms_for({lg: [respell_for_speech(n.render(lg), lg) for n in norms] for lg in langs})
     return [Prepared(n, f) for n, f in zip(norms, forms)]
 
 

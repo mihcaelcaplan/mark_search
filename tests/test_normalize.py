@@ -51,3 +51,24 @@ def test_compound_split_adds_tokens_only():
 
 def test_coined_word_not_split():
     assert normalize("KLEENEX").tokens == ["kleenex"]
+
+
+@pytest.mark.parametrize("raw, spoken", [
+    ("kyoocumber", "cue cumber"),
+    ("qcumba", "cue cumba"),
+    ("qcamz", "cue cams"),
+    ("quick", "quick"),          # qu- untouched
+    ("q", "q"),                   # standalone letter left to espeak
+    ("jazz boyz", "jazz boyz"),   # zz and vowel+z untouched
+])
+def test_respell_for_speech_en(raw, spoken):
+    from tmsearch.normalize import respell_for_speech
+    assert respell_for_speech(raw, "en") == spoken
+    assert respell_for_speech(raw, "de") == raw
+
+
+def test_respelling_does_not_change_spelling_key():
+    from tmsearch.prepare import prepare
+    p = prepare("KYOOCUMBER")
+    assert p.norm.compact == "kyoocumber"
+    assert p.forms["en"].ipa == prepare("CUCUMBER").forms["en"].ipa

@@ -112,7 +112,9 @@ FROM (SELECT DISTINCT skel FROM text_phon WHERE length(skel) >= 4 {where}) s,
      generate_series(1, length(s.skel)) AS i
 """
 SKEL_NBR_FILL = _SKEL_NBR.format(where="")
-SKEL_NBR_ADD = _SKEL_NBR.format(where="AND text_id = ANY(%s) AND skel NOT IN (SELECT skel FROM skel_nbr)")
+# Incremental: no "already present?" check. A NOT IN against the 27 M-row table took >10 min,
+# and duplicate neighbour rows are harmless (retrieval only tests membership).
+SKEL_NBR_ADD = _SKEL_NBR.format(where="AND text_id = ANY(%s)")
 
 # Recompute texts' filter aggregates from their applications. Staged through analysed temp
 # tables: a single UPDATE ... FROM (aggregate CTEs) got a 1e9-row join estimate and ran for

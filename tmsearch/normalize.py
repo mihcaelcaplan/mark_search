@@ -282,3 +282,23 @@ def normalize(text: str, split_compounds: bool = True) -> Normalized:
             if t.kind == "W":
                 pieces.extend(split_compound(t.value))
     return Normalized(original=text, toks=toks, split_pieces=pieces)
+
+
+# --- respelling for speech ---------------------------------------------------------------
+# espeak reads invented brand spellings letter-by-letter or with the wrong vowels
+# ("KYOO" -> /kaɪoʊoʊ/). These rules rewrite them to how people would say them, for the
+# pronunciation only; the spelling key is unchanged. English only (the "cue" respellings are
+# English letter names; the best-language score picks this variant up).
+_RESPELL_EN = [
+    (re.compile(r"\bkyoo"), "cue "),                       # kyoocumber -> cue cumber
+    (re.compile(r"\bq(?=[b-df-hj-np-tv-z])"), "cue "),     # qcumba, qcamz, qcut (q + consonant, not qu-)
+    (re.compile(r"(?<=[b-df-hj-np-tv-x])z\b"), "s"),      # qcamz -> qcams, not jazz/boyz
+]
+
+
+def respell_for_speech(text: str, lang: str) -> str:
+    if lang != "en":
+        return text
+    for pat, rep in _RESPELL_EN:
+        text = pat.sub(rep, text)
+    return text
