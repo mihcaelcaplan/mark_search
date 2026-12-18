@@ -48,11 +48,15 @@ Postgres settings used for the numbers below (4 cores, 15 GB RAM): `shared_buffe
 
 ### Claude cloud environment
 
-`scripts/cloud_setup.sh` is the environment setup script. It runs from the folder holding the
-checkout: it installs espeak-ng and Postgres, builds `.venv`, downloads the data and runs
-the full load (~12 min on 4 cores). The environment needs network access to
-`data.europa.eu` and the package registries. Sessions then run `bash scripts/start_db.sh`
-first (see `CLAUDE.md`).
+`scripts/cloud_setup.sh` is the environment setup script. Sessions don't need GitHub access:
+if the repo isn't checked out, the script clones this public repo to `/opt/mark_search`. It then
+installs espeak-ng and Postgres, builds `.venv`, downloads the data and runs the full load
+(~10 min). Finally it writes a pointer into `~/.claude/CLAUDE.md` (and the session's start
+folder), so Claude reads this repo's `CLAUDE.md` wherever the session starts. The environment
+needs network access to `github.com`, `data.europa.eu` and the package registries. Sessions
+then run `bash scripts/start_db.sh` first (see `CLAUDE.md`). Company-specific defaults
+(`COMPANY_MARK`, `COMPANY_CLASSES`, `COMPANY_GOODS`) go in the environment's variables, never
+in this public repo.
 
 ## Load the data
 
